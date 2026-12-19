@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-19T11:30:55.302766Z",
+  "_captured_run_id": "r_b5010b589c484cca82cd603ba2643b0c",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "The data set WORK.MMSL_CODES has 6 observations and 5 variables.",
+    "Table WORK.ANTIHTN_DRUG_CODES created, with 6 rows and 13 columns.",
+    "1 observations with duplicate key values were deleted.",
+    "The data set WORK.ANTIHTN_DRUGIDS_MMSL has 4 observations and 13 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

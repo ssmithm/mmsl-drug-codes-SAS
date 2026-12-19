@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_mmsl_codes_from_rxnorm",
+  "source_file": "multum_drug_codes_from_rxnorm.sas",
+  "source_blob_sha": "2484b9eafe44323dc8df1ee697e120e73bb5b13e",
+  "source_commit": "66d8341ab271aba7c1493097a914ff4849a807f3",
+  "notes": "Whole script; RXNCONSO.RRF read swapped to inline datalines (8 mock rows) and a mock antihtn_rxcui_classes table added; analysis steps unchanged."
+}

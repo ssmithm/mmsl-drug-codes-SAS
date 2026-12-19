@@ -1,0 +1,169 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* Identify Multum Lexicon drug codes from RxNorm */
+5          /* By: Steven M Smith, Univ of Florida 						*/
+6          /* Last Updated: June 12, 2020										*/
+7
+8          /* Skip to creation of the medlist if you already have the RxNorm RXNCONSO
+9          tables loaded in SAS, . Otherwise, download RxNorm files from UMLS here:
+10         https://www.nlm.nih.gov/research/umls/rxnorm/docs/rxnormfiles.html and
+11         customize these macro variables: */
+12
+13         /* Full path to the RXNCONSO.RRF file - OPTIONAL (skip if already have
+14         RXNCONSO table loaded) */
+15         %let RxNorm_path = "E:\DATA\RXNORM\RxNorm_full_20200406\rrf\RXNCONSO.RRF" ;
+16
+17         /* Where to store the SAS dataset - REQUIRED
+18         	If dataset is already stored locally, use this to identify its location */
+19         %let RxNorm_DSN = WORK.rxnconso_20200406 ;
+20
+21         /* Where to store the final drug code dataset */
+22         %let drug_code_dsn = WORK.mmsl_codes ;
+23
+24         /* load RxNorm data */
+25         data &RxNorm_DSN ;
+26         	%let _EFIERR_ = 0;
+27         	infile datalines delimiter='|' MISSOVER DSD lrecl=32767;
+28         	informat RXCUI $8. LAT $3. TS $1. LUI $8. STT $3. SUI $8. ISPREF $1. RXAUI $8. SAUI $50. SCUI $50. SDUI $50. SAB $20.
+29         		TTY $20. CODE $50. STR $3000. SRL $10. SUPPRESS $1. CVF $4. ;
+30         	format RXCUI $8. LAT $3. TS $1. LUI $8. STT $3. SUI $8. ISPREF $1. RXAUI $8. SAUI $50. SCUI $50. SDUI $50. SAB $20.
+31         		TTY $20. CODE $50. STR $3000. SRL $10. SUPPRESS $1. CVF $4. ;
+32         	input RXCUI $ LAT $ TS $ LUI $ STT $ SUI $ ISPREF $ RXAUI $ SAUI $ SCUI $ SDUI $ SAB $ TTY $ CODE $ STR $ SRL $
+33         		SUPPRESS $ CVF $;
+34         	if _ERROR_ then call symputx('_EFIERR_',1);
+35         datalines;
+44         ;
+45         run;
+
+NOTE: The data set WORK.RXNCONSO_20200406 has 8 observations and 18 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+46
+47
+48         /* list of drugs (and any other indicators needed, e.g., drug class) to search
+49         for in the RxNorm file above. medname must be the generic drug name */
+50         /* This example is for antihypertensive drugs */
+51         data medlist;
+52         	length medname sd_class $40 ;
+53         	input medname sd_class $&;
+54         	medname = upcase (medname);
+55         	sd_class = upcase(sd_class);
+56         	datalines;
+176        ;
+177        run;
+
+NOTE: The data set WORK.MEDLIST has 100 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+178
+179        /* Query the medlist against the RxNorm file and pull out the drug code
+180        information. Add any other indicators needed from medlist as
+181        b.variable_name */
+182        proc sql;
+183        	create table &drug_code_dsn as
+184        	select a.rxcui, a.str, a.code, b.medname, b.sd_class as class
+185        	from &RxNorm_DSN a left join medlist b
+186        	on upcase(a.str) contains trim(b.medname)
+187        		where a.TTY='GN' and SAB="MMSL" and b.medname is not missing;
+NOTE: Table WORK.MMSL_CODES created, with 6 rows and 5 columns.
+188        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.08 seconds
+      cpu time            0.08 seconds
+      
+
+189
+190        /* Sort however you like, or don't sort at all */
+191        proc sort; by class medname; run;
+NOTE: There were 6 observations read from the data set WORK.MMSL_CODES.
+NOTE: The data set WORK.MMSL_CODES has 6 observations and 5 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+192
+193        /* The above file may require some manual curation because the drug codes are
+194        selected on a string search of the medname. So for example, if you want oral
+195        timolol, but not opthalmic timolol, you would need to remove those */
+196
+197
+198        /* stand-in for the curated antihtn_rxcui_classes table */
+199        data antihtn_rxcui_classes;
+200        	length rxcui $8 medname1 medname2 medname3 class1 class2 class3 single_medname_var single_class_var $40;
+201        	input rxcui $ medname1 $ class1 $ n_drugs fdc;
+202        	single_medname_var = medname1; single_class_var = class1;
+203        	datalines;
+208        ;
+209        run;
+NOTE: Variable medname2 is uninitialized.
+NOTE: Variable medname3 is uninitialized.
+NOTE: Variable class2 is uninitialized.
+NOTE: Variable class3 is uninitialized.
+
+NOTE: The data set WORK.ANTIHTN_RXCUI_CLASSES has 4 observations and 11 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+210
+211        /* Or, alternatively, for antihypertensives, compare against my already curated
+212        RxCUI lists and remove unwanted items that way, as below */
+213        proc sql;
+214        	create table antihtn_drug_codes as
+215        	select a.code as drugid, a.rxcui, a.str, b.medname1, b.medname2, b.medname3, b.class1, b.class2, b.class3, b.single_medname_var,
+216        		b.single_class_var, b.n_drugs, b.fdc
+217        	from &drug_code_dsn a left join antihtn_rxcui_classes b
+218        	on a.rxcui=b.rxcui;
+NOTE: Table WORK.ANTIHTN_DRUG_CODES created, with 6 rows and 13 columns.
+219        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+220
+221        /* toss drugs that didn't have a code */
+222        data antihtn_drug_codes; set antihtn_drug_codes(where=(single_medname_var ne "")); run;
+
+NOTE: There were 5 observations read from the data set WORK.ANTIHTN_DRUG_CODES.
+      WHERE single_medname_var not = ' ';
+NOTE: The data set WORK.ANTIHTN_DRUG_CODES has 5 observations and 13 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+223
+224        /* get rid of duplicates */
+225        proc sort data=antihtn_drug_codes nodupkey; by _ALL_; run;
+NOTE: There were 5 observations read from the data set WORK.ANTIHTN_DRUG_CODES.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.ANTIHTN_DRUG_CODES has 4 observations and 13 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+226
+227        /* final save */
+228        proc sort data=antihtn_drug_codes out=antihtn_drugids_mmsl ; by fdc single_class_var single_medname_var; run;
+NOTE: There were 4 observations read from the data set WORK.ANTIHTN_DRUG_CODES.
+NOTE: The data set WORK.ANTIHTN_DRUGIDS_MMSL has 4 observations and 13 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+229
+230
+231        /** End Creation of drug code list **/
